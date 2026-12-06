@@ -1,15 +1,18 @@
 import { Avatar, Badge, Empty, Hero, Loading } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
+import { hideConversation } from '@/lib/notices';
 import { colors } from '@/lib/theme';
 import type { Conversation } from '@/lib/types';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 export default function Messages() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [rows, setRows] = useState<Conversation[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -27,6 +30,31 @@ export default function Messages() {
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  // Hold a chat to delete it from your phone. The school keeps the record.
+  function remove(c: Conversation) {
+    Alert.alert(
+      `Delete chat with ${c.contact.name}?`,
+      'It will disappear from your Messages.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete', style: 'destructive',
+          onPress: async () => {
+            setRows((list) => (list ?? []).filter((r) => r.contact.id !== c.contact.id));
+
+            try {
+              await hideConversation(c.contact.id);
+              refresh();
+            } catch (e: any) {
+              Alert.alert('Could not delete', e.message);
+              load();
+            }
+          },
+        },
+      ]
+    );
+  }
 
   if (rows === null) return <Loading />;
 
@@ -46,12 +74,16 @@ export default function Messages() {
         refreshing={refreshing}
         onRefresh={() => { setRefreshing(true); load(); }}
         contentContainerStyle={{ paddingVertical: 8 }}
+        ListHeaderComponent={rows.length > 0 ? <Text style={s.hint}>Tap to open · hold to delete</Text> : null}
         ListEmptyComponent={
           <Empty icon="chatbubbles-outline" title={error ? 'Could not load chats' : 'No conversations yet'}
             text={error || 'Tap + to start a chat with a teacher.'} />
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(item.contact.id) } })}
+          <Pressable
+            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(item.contact.id) } })}
+            onLongPress={() => remove(item)}
+            delayLongPress={350}
             style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.navy100 }]}>
             <Avatar name={item.contact.name} size={50} />
             <View style={{ flex: 1 }}>
@@ -75,6 +107,7 @@ export default function Messages() {
 
 const s = StyleSheet.create({
   add: { height: 42, width: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
+  hint: { textAlign: 'center', color: colors.muted, fontSize: 12, paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   name: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },

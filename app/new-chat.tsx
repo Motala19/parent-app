@@ -54,7 +54,7 @@ export default function NewChat() {
 }
 
 const s = StyleSheet.create({
-  search: { borderWidth: 1, borderColor: colors.navy200, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: colors.ink, backgroundColor: '#fff' },
+  search: { borderWidth: 1, borderColor: colors.navy200, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 12, fontSize: 16, color: colors.ink, backgroundColor: '#fff' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   name: { color: colors.ink, fontWeight: '700', fontSize: 16 },
   role: { color: colors.muted, marginTop: 1 },

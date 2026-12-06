@@ -2,12 +2,13 @@ import { Empty, Hero, Loading } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
+import { clearAllNotifications, clearNotification } from '@/lib/notices';
 import { colors } from '@/lib/theme';
 import type { Notice } from '@/lib/types';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
   chat: 'chatbubble-ellipses', file: 'document-text', bell: 'alert-circle', megaphone: 'megaphone',
@@ -37,6 +38,8 @@ export default function Notifications() {
 
     if (n.kind === 'message' && n.sender_id) {
       router.push({ pathname: '/chat/[id]', params: { id: String(n.sender_id) } });
+    } else if (n.kind === 'announcement' && n.announcement_id) {
+      router.push({ pathname: '/notice/[id]', params: { id: String(n.announcement_id) } });
     } else {
       router.push('/notices');
     }
@@ -48,6 +51,34 @@ export default function Notifications() {
     load();
   }
 
+  function clearOne(n: Notice) {
+    Alert.alert('Remove this notification?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove', style: 'destructive',
+        onPress: async () => {
+          setItems((list) => (list ?? []).filter((x) => x.id !== n.id));
+          await clearNotification(n.id).catch(() => load());
+          refresh();
+        },
+      },
+    ]);
+  }
+
+  function clearAll() {
+    Alert.alert('Clear all notifications?', 'Your notices and messages are not affected.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear all', style: 'destructive',
+        onPress: async () => {
+          setItems([]);
+          await clearAllNotifications().catch(() => load());
+          refresh();
+        },
+      },
+    ]);
+  }
+
   if (items === null) return <Loading />;
 
   const hasUnread = items.some((n) => !n.read);
@@ -55,11 +86,19 @@ export default function Notifications() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.navy50 }}>
       <Hero back title="Notifications" subtitle="New messages and announcements."
-        right={hasUnread ? (
-          <Pressable onPress={readAll} hitSlop={10} style={s.readAll}>
-            <Ionicons name="checkmark-done" size={16} color="#fff" />
-            <Text style={s.readAllText}>Read all</Text>
-          </Pressable>
+        right={items.length > 0 ? (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {hasUnread ? (
+              <Pressable onPress={readAll} hitSlop={10} style={s.pill}>
+                <Ionicons name="checkmark-done" size={16} color="#fff" />
+                <Text style={s.pillText}>Read</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={clearAll} hitSlop={10} style={s.pill}>
+              <Ionicons name="trash-outline" size={16} color="#fff" />
+              <Text style={s.pillText}>Clear</Text>
+            </Pressable>
+          </View>
         ) : null}
       />
 
@@ -69,9 +108,10 @@ export default function Notifications() {
         refreshing={refreshing}
         onRefresh={() => { setRefreshing(true); load(); }}
         contentContainerStyle={{ paddingVertical: 8 }}
+        ListHeaderComponent={items.length > 0 ? <Text style={s.hint}>Tap to open · hold to remove</Text> : null}
         ListEmptyComponent={<Empty icon="notifications-outline" title="You're all caught up" text="New messages and announcements will show up here." />}
         renderItem={({ item }) => (
-          <Pressable onPress={() => open(item)}
+          <Pressable onPress={() => open(item)} onLongPress={() => clearOne(item)} delayLongPress={350}
             style={({ pressed }) => [s.row, !item.read && s.unread, pressed && { opacity: 0.7 }]}>
             <View style={[s.icon, !item.read && { backgroundColor: colors.rose }]}>
               <Ionicons name={icons[item.icon] ?? 'notifications'} size={20} color="#fff" />
@@ -92,8 +132,9 @@ export default function Notifications() {
 }
 
 const s = StyleSheet.create({
-  readAll: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)' },
-  readAllText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)' },
+  pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  hint: { textAlign: 'center', color: colors.muted, fontSize: 12, paddingVertical: 4 },
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   unread: { backgroundColor: '#eef3ff' },
   icon: { height: 42, width: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.navy500 },

@@ -12,15 +12,19 @@ function Routes() {
   // Stack.Protected shows these screens only while the guard is true
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      <Stack.Protected guard={status === 'signedIn'}>
+        <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="new-chat" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="notice/[id]" />
+        <Stack.Screen name="calendar" />
+        
       </Stack.Protected>
 
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="login" options={{ animation: 'fade' }} />
+       <Stack.Screen name="access" />
       </Stack.Protected>
     </Stack>
   );

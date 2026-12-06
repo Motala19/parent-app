@@ -1,13 +1,13 @@
-import { AnnouncementCard } from '@/components/AnnouncementCard';
-import { Avatar, Badge, Button, Card, Empty, ErrorBox, Hero, Loading } from '@/components/ui';
-import { useAuth } from '@/lib/auth';
-import { gradeLabel } from '@/lib/format';
-import { colors } from '@/lib/theme';
-import type { Person } from '@/lib/types';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AnnouncementCard } from '@/components/AnnouncementCard';
+import { ChildCard } from '@/components/ChildCard';
+import { Badge, Card, Empty, ErrorBox, Hero, Loading } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
+import { colors, shadow } from '@/lib/theme';
+import type { Person } from '@/lib/types';
 
 function greeting() {
   const h = new Date().getHours();
@@ -19,7 +19,6 @@ export default function Home() {
   const { home, error, refresh } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
 
-  // Runs every time this tab comes into view
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   async function pull() {
@@ -31,6 +30,8 @@ export default function Home() {
   const chat = (p: Person) => router.push({ pathname: '/chat/[id]', params: { id: String(p.id) } });
 
   if (!home) return error ? <ErrorBox message={error} onRetry={refresh} /> : <Loading />;
+
+  const due = home.pending_total;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.navy50 }}>
@@ -50,60 +51,38 @@ export default function Home() {
       <ScrollView contentContainerStyle={s.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={colors.rose} colors={[colors.rose]} />}>
 
-        <Text style={s.section}>My children</Text>
+        {due > 0 ? (
+          <Pressable onPress={() => router.push('/notices')} style={({ pressed }) => [s.banner, pressed && { opacity: 0.85 }]}>
+            <View style={s.bannerIcon}><Ionicons name="time" size={20} color="#fff" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bannerTitle}>{due} {due === 1 ? 'thing' : 'things'} due soon</Text>
+              <Text style={s.bannerSub}>Homework, projects and tests</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.navy700} />
+          </Pressable>
+        ) : null}
+
+        <View style={s.row}>
+          <Text style={s.section}>My children</Text>
+          {home.children.length > 0 ? <Text style={s.hint}>Tap a name to open</Text> : null}
+        </View>
 
         {home.children.length === 0 ? (
           <Card><Empty icon="people-outline" title="No children linked yet" text="Please contact your school so they can link your children to your account." /></Card>
         ) : null}
 
-        {home.children.map((c) => (
-          <Card key={c.id} style={{ gap: 12 }}>
-            <View style={s.row}>
-              <Avatar name={c.name} size={52} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.childName}>{c.name}</Text>
-                <Text style={s.muted}>{c.class ?? 'Not in a class yet'}{c.grade ? ` · ${gradeLabel(c.grade)}` : ''}</Text>
-              </View>
-            </View>
-
-            {c.class_teacher ? (
-              <View style={s.teacherBox}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.label}>CLASS TEACHER</Text>
-                  <Text style={s.value}>{c.class_teacher.name}</Text>
-                </View>
-                {c.class_teacher.can_message ? (
-                  <Button small title="Message" icon="chatbubble-ellipses" onPress={() => chat(c.class_teacher!)} />
-                ) : null}
-              </View>
-            ) : null}
-
-            {c.subjects.length > 0 ? (
-              <View>
-                <Text style={[s.label, { marginBottom: 4 }]}>SUBJECTS AND TEACHERS</Text>
-                {c.subjects.map((sub) => (
-                  <View key={sub.id} style={s.subRow}>
-                    <Text style={s.subName}>{sub.name}</Text>
-                    <Text style={s.subTeacher} numberOfLines={1}>{sub.teacher?.name ?? 'No teacher yet'}</Text>
-                    {sub.teacher?.can_message ? (
-                      <Pressable onPress={() => chat(sub.teacher!)} hitSlop={8} style={s.iconBtn}>
-                        <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.navy600} />
-                      </Pressable>
-                    ) : <View style={{ width: 34 }} />}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </Card>
-        ))}
+        {home.children.map((c) => <ChildCard key={c.id} c={c} onChat={chat} />)}
 
         {home.announcements.length > 0 ? (
           <>
-            <View style={[s.row, { justifyContent: 'space-between', marginTop: 8 }]}>
+            <View style={[s.row, { justifyContent: 'space-between' }]}>
               <Text style={s.section}>Latest notices</Text>
-              <Pressable onPress={() => router.push('/notices')} hitSlop={8}><Text style={s.link}>View all</Text></Pressable>
+              <Pressable onPress={() => router.push({ pathname: '/notices', params: { type: '', k: String(Date.now()) } })} hitSlop={8}>
+                <Text style={s.link}>View all</Text>
+              </Pressable>
             </View>
-            {home.announcements.map((a) => <AnnouncementCard key={a.id} a={a} compact />)}
+
+            {home.announcements.map((a) => <AnnouncementCard key={a.id} a={a} />)}
           </>
         ) : null}
       </ScrollView>
@@ -114,16 +93,12 @@ export default function Home() {
 const s = StyleSheet.create({
   content: { padding: 16, gap: 14, paddingBottom: 32 },
   section: { color: colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  childName: { color: colors.ink, fontSize: 19, fontWeight: '800' },
-  muted: { color: colors.muted, marginTop: 2 },
-  teacherBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.navy50 },
-  label: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
-  value: { color: colors.ink, fontWeight: '700', fontSize: 15, marginTop: 2 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.navy100 },
-  subName: { flex: 1, color: colors.ink, fontWeight: '700' },
-  subTeacher: { flex: 1, color: colors.muted, textAlign: 'right' },
-  iconBtn: { height: 34, width: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.navy50 },
+  hint: { color: colors.muted, fontSize: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.navy200, ...shadow },
+  bannerIcon: { height: 38, width: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose },
+  bannerTitle: { color: colors.ink, fontWeight: '800', fontSize: 15 },
+  bannerSub: { color: colors.muted, fontSize: 12, marginTop: 1 },
   bell: { height: 42, width: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.15)' },
   bellBadge: { position: 'absolute', top: -4, right: -4 },
   link: { color: colors.rose, fontWeight: '700' },

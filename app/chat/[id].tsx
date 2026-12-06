@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { openAttachment } from '@/lib/files';
 import { clock, dayLabel, sameDay } from '@/lib/format';
+import { hideMessage } from '@/lib/notices';
 import { colors, gradients } from '@/lib/theme';
 import type { Message, Thread } from '@/lib/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,14 +13,15 @@ import { useCallback, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-function Bubble({ m, older, lastMine }: { m: Message; older?: Message; lastMine: boolean }) {
+function Bubble({ m, older, lastMine, onHold }: { m: Message; older?: Message; lastMine: boolean; onHold: (m: Message) => void }) {
   const light = m.mine ? { color: 'rgba(255,255,255,0.75)' } : null;
 
   return (
     <View>
       {!older || !sameDay(older.created_at, m.created_at) ? <Text style={s.day}>{dayLabel(m.created_at)}</Text> : null}
 
-      <View style={[s.bubble, m.mine ? s.mine : s.theirs]}>
+      <Pressable onLongPress={() => onHold(m)} delayLongPress={350}
+        style={[s.bubble, m.mine ? s.mine : s.theirs]}>
         {m.about ? <Text style={[s.about, light]}>About {m.about}</Text> : null}
         {m.body ? <Text style={[s.text, m.mine && { color: '#fff' }]}>{m.body}</Text> : null}
 
@@ -31,7 +33,7 @@ function Bubble({ m, older, lastMine }: { m: Message; older?: Message; lastMine:
         ))}
 
         <Text style={[s.time, light]}>{clock(m.created_at)}{lastMine ? (m.seen ? ' · Seen' : ' · Sent') : ''}</Text>
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -66,6 +68,26 @@ export default function Chat() {
       return () => clearInterval(timer); // stop when we leave the screen
     }, [load, refresh])
   );
+
+    // Hold a message to remove it from your view. The other person and the school keep it.
+  function hold(m: Message) {
+    Alert.alert('Delete this message?', 'It will be removed for you only. The school keeps a record.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive',
+        onPress: async () => {
+          setThread((t) => (t ? { ...t, messages: t.messages.filter((x) => x.id !== m.id) } : t));
+
+          try {
+            await hideMessage(m.id);
+          } catch (e: any) {
+            Alert.alert('Could not delete', e.message);
+            load();
+          }
+        },
+      },
+    ]);
+  }
 
   async function send() {
     const body = text.trim();
@@ -117,8 +139,8 @@ export default function Chat() {
           data={newestFirst}
           keyExtractor={(m) => String(m.id)}
           contentContainerStyle={s.list}
-          renderItem={({ item, index }) => (
-            <Bubble m={item} older={newestFirst[index + 1]} lastMine={item.id === lastMineId} />
+                    renderItem={({ item, index }) => (
+            <Bubble m={item} older={newestFirst[index + 1]} lastMine={item.id === lastMineId} onHold={hold} />
           )}
         />
       )}
@@ -172,7 +194,7 @@ const s = StyleSheet.create({
   composer: { paddingHorizontal: 12, paddingTop: 8, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: colors.navy100 },
   about_row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
-  input: { flex: 1, maxHeight: 130, borderWidth: 1, borderColor: colors.navy200, borderRadius: 20, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 16, color: colors.ink, backgroundColor: '#fbfcff' },
+  input: { flex: 1, maxHeight: 130, borderWidth: 1, borderColor: colors.navy200, borderRadius: 20, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, fontSize: 16, color: colors.ink, backgroundColor: '#fbfcff' },
   send: { height: 44, width: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   closed: { color: colors.muted, textAlign: 'center', fontSize: 13, lineHeight: 19, paddingBottom: 4 },
 });

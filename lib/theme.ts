@@ -18,3 +18,6 @@ export const shadow = {
   shadowOffset: { width: 0, height: 6 },
   elevation: 3,
 };
+
+// "For Sipho" tag
+export const learnerTone = { bg: '#fde8f1', fg: '#a3265f' };

@@ -1,18 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AppState, Platform } from 'react-native';
-import { api, loadToken, saveToken, setUnauthorizedHandler } from './api';
+import { AppState } from 'react-native';
+import { api, getDeviceName, loadToken, saveToken, setUnauthorizedHandler } from './api';
 import type { HomeData } from './types';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
 
 type AuthValue = {
   status: Status;
-  home: HomeData | null; // the data behind Home, Me and the tab badges
+  home: HomeData | null;
   error: string;
   signIn: (email: string, password: string) => Promise<void>;
+  signInWithToken: (token: string) => Promise<void>;
   signOut: () => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
   refresh: () => Promise<void>;
 };
+
+const HOME_CACHE = 'home-cache-v1';
 
 const AuthContext = createContext<AuthValue | null>(null);
 
@@ -23,20 +28,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(async () => {
     await saveToken(null);
+    await AsyncStorage.removeItem(HOME_CACHE).catch(() => {});
     setHome(null);
     setStatus('signedOut');
   }, []);
 
   const refresh = useCallback(async () => {
     try {
-      setHome(await api<HomeData>('/home'));
+      const data = await api<HomeData>('/home');
+
+      setHome(data);
       setError('');
+      AsyncStorage.setItem(HOME_CACHE, JSON.stringify(data)).catch(() => {});
     } catch (e: any) {
-      setError(e.message);
+      setError(e.message);   // the last data stays on screen
     }
   }, []);
 
-  // On start: do we already have a saved token?
+  // On start: a saved token means "open straight into the app", using the last data until fresh data arrives
   useEffect(() => {
     setUnauthorizedHandler(clearSession);
 
@@ -48,12 +57,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      try {
+        const cached = await AsyncStorage.getItem(HOME_CACHE);
+        if (cached) setHome(JSON.parse(cached));
+      } catch {}
+
       setStatus('signedIn');
       refresh();
     })();
   }, [clearSession, refresh]);
 
-  // Refresh when the app comes back to the foreground
   useEffect(() => {
     if (status !== 'signedIn') return;
 
@@ -67,10 +80,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const res = await api<{ token: string }>('/login', {
       method: 'POST',
-      body: { email, password, device_name: Platform.OS },
+      body: { email, password, device_name: await getDeviceName() },
     });
 
     await saveToken(res.token);
+    setStatus('signedIn');
+    await refresh();
+  }, [refresh]);
+
+  // Used after a parent chooses their password with a code
+  const signInWithToken = useCallback(async (token: string) => {
+    await saveToken(token);
     setStatus('signedIn');
     await refresh();
   }, [refresh]);
@@ -83,7 +103,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearSession();
   }, [clearSession]);
 
-  const value = useMemo(() => ({ status, home, error, signIn, signOut, refresh }), [status, home, error, signIn, signOut, refresh]);
+  // Lost phone: logs out every phone. If there is no signal this fails and nothing changes.
+  const signOutEverywhere = useCallback(async () => {
+    await api('/logout-all', { method: 'POST' });
+    await clearSession();
+  }, [clearSession]);
+
+  const value = useMemo(
+    () => ({ status, home, error, signIn, signInWithToken, signOut, signOutEverywhere, refresh }),
+    [status, home, error, signIn, signInWithToken, signOut, signOutEverywhere, refresh]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

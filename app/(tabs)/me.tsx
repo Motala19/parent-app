@@ -8,7 +8,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 export default function Me() {
   const router = useRouter();
-  const { home, signOut } = useAuth();
+  const { home, signOut, signOutEverywhere } = useAuth();
 
   if (!home) return <Loading />;
 
@@ -17,6 +17,26 @@ export default function Me() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Log out', style: 'destructive', onPress: signOut },
     ]);
+  }
+
+    function confirmLogoutAll() {
+    Alert.alert(
+      'Log out of all devices?',
+      'You will be logged out here and on every other phone where you use this app. Use this if a phone is lost or stolen.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log out everywhere', style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOutEverywhere();
+            } catch (e: any) {
+              Alert.alert('Could not log out', e.message);
+            }
+          },
+        },
+      ]
+    );
   }
 
   return (
@@ -56,7 +76,13 @@ export default function Me() {
 
         <Text style={s.note}>To change your name, phone number or email, please contact your school.</Text>
 
+          <Text style={s.note}>You stay logged in on this phone until you log out yourself.</Text>
+
         <Button variant="ghost" title="Log out" icon="log-out-outline" onPress={confirmLogout} />
+
+        <Pressable onPress={confirmLogoutAll} style={{ alignItems: 'center', padding: 8 }}>
+          <Text style={{ color: colors.rose, fontWeight: '700' }}>Log out of all devices</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
